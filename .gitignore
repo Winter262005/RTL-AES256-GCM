@@ -1,0 +1,14 @@
+# Simulation artifacts
+*.vvp
+*.vcd
+*.lxt
+*.lxt2
+*.fst
+obj_dir/
+
+# FPGA synthesis & PnR outputs
+*.json
+*.asc
+*.bin
+*.rpt
+*.log
