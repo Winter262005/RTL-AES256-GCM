@@ -1,0 +1,20 @@
+digraph "aes_final_round" {
+label="aes_final_round";
+rankdir="LR";
+remincross=true;
+n1 [ shape=octagon, label="round_key", color="black", fontcolor="black"];
+n2 [ shape=diamond, label="shift_out", color="black", fontcolor="black"];
+n3 [ shape=octagon, label="state_in", color="black", fontcolor="black"];
+n4 [ shape=octagon, label="state_out", color="black", fontcolor="black"];
+n5 [ shape=diamond, label="sub_out", color="black", fontcolor="black"];
+c6 [ shape=record, label="{{<p1> round_key|<p3> state_in}|u_add_round_key\naes_add_round_key|{<p4> state_out}}",  ];
+c7 [ shape=record, label="{{<p3> state_in}|u_shift_rows\naes_shift_rows|{<p4> state_out}}",  ];
+c8 [ shape=record, label="{{<p3> state_in}|u_sub_bytes\naes_sub_bytes|{<p4> state_out}}",  ];
+n1:e -> c6:p1:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+c7:p4:e -> n2:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n2:e -> c6:p3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n3:e -> c8:p3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+c6:p4:e -> n4:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+c8:p4:e -> n5:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n5:e -> c7:p3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+}

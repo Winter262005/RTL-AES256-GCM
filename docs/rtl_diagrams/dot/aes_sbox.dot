@@ -1,0 +1,26 @@
+digraph "aes_sbox" {
+label="aes_sbox";
+rankdir="LR";
+remincross=true;
+n1 [ shape=octagon, label="in_byte", color="black", fontcolor="black"];
+n2 [ shape=octagon, label="out_byte", color="black", fontcolor="black"];
+v0 [ label="1'0" ];
+v1 [ label="1'x" ];
+v2 [ label="1'1" ];
+v3 [ label="1'0" ];
+v4 [ label="" ];
+v5 [ label="" ];
+v6 [ label="" ];
+v7 [ label="" ];
+c13 [ shape=record, label="{{<p3> RD_ADDR|<p4> RD_ARST|<p5> RD_CLK|<p6> RD_EN|<p7> RD_SRST|<p8> WR_ADDR|<p9> WR_CLK|<p10> WR_DATA|<p11> WR_EN}|$444\n$mem_v2|{<p12> RD_DATA}}",  ];
+n1:e -> c13:p3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+c13:p12:e -> n2:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+v0:e -> c13:p4:w [color="black", fontcolor="black", label=""];
+v1:e -> c13:p5:w [color="black", fontcolor="black", label=""];
+v2:e -> c13:p6:w [color="black", fontcolor="black", label=""];
+v3:e -> c13:p7:w [color="black", fontcolor="black", label=""];
+v4:e -> c13:p8:w [color="black", fontcolor="black", label=""];
+v5:e -> c13:p9:w [color="black", fontcolor="black", label=""];
+v6:e -> c13:p10:w [color="black", fontcolor="black", label=""];
+v7:e -> c13:p11:w [color="black", fontcolor="black", label=""];
+}

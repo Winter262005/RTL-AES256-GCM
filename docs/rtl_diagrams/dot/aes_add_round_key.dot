@@ -1,0 +1,12 @@
+digraph "aes_add_round_key" {
+label="aes_add_round_key";
+rankdir="LR";
+remincross=true;
+n1 [ shape=octagon, label="round_key", color="black", fontcolor="black"];
+n2 [ shape=octagon, label="state_in", color="black", fontcolor="black"];
+n3 [ shape=octagon, label="state_out", color="black", fontcolor="black"];
+c7 [ shape=record, label="{{<p4> A|<p5> B}|$23\n$xor|{<p6> Y}}",  ];
+n1:e -> c7:p5:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n2:e -> c7:p4:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+c7:p6:e -> n3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+}

@@ -1,0 +1,30 @@
+digraph "rcon" {
+label="rcon";
+rankdir="LR";
+remincross=true;
+n1 [ shape=diamond, label="rc_byte", color="black", fontcolor="black"];
+n2 [ shape=octagon, label="rcon_idx", color="black", fontcolor="black"];
+n3 [ shape=octagon, label="rcon_out", color="black", fontcolor="black"];
+v0 [ label="1'0" ];
+v1 [ label="1'x" ];
+v2 [ label="1'1" ];
+v3 [ label="1'0" ];
+v4 [ label="" ];
+v5 [ label="" ];
+v6 [ label="" ];
+v7 [ label="" ];
+c14 [ shape=record, label="{{<p4> RD_ADDR|<p5> RD_ARST|<p6> RD_CLK|<p7> RD_EN|<p8> RD_SRST|<p9> WR_ADDR|<p10> WR_CLK|<p11> WR_DATA|<p12> WR_EN}|$448\n$mem_v2|{<p13> RD_DATA}}",  ];
+x8 [ shape=record, style=rounded, label="<s1> 7:0 - 31:24 |0 -&gt; 23:0 ", color="black", fontcolor="black" ];
+c14:p13:e -> n1:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n1:e -> x8:s1:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+n2:e -> c14:p4:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+x8:e -> n3:w [color="black", fontcolor="black", style="setlinewidth(3)", label=""];
+v0:e -> c14:p5:w [color="black", fontcolor="black", label=""];
+v1:e -> c14:p6:w [color="black", fontcolor="black", label=""];
+v2:e -> c14:p7:w [color="black", fontcolor="black", label=""];
+v3:e -> c14:p8:w [color="black", fontcolor="black", label=""];
+v4:e -> c14:p9:w [color="black", fontcolor="black", label=""];
+v5:e -> c14:p10:w [color="black", fontcolor="black", label=""];
+v6:e -> c14:p11:w [color="black", fontcolor="black", label=""];
+v7:e -> c14:p12:w [color="black", fontcolor="black", label=""];
+}
