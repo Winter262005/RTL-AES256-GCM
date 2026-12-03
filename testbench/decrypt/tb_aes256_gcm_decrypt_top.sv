@@ -19,6 +19,7 @@
 //          - Tampered ciphertext byte (Mixed Partial) -> tag_valid=0
 //          - Tampered AAD byte (GMAC) -> tag_valid=0
 //     8. block_bytes=0 ignore check & mid-operation rst abort recovery.
+//     9. Custom CLI Input Mode via plusargs (+KEY/+IV/+AAD/+CT/+TAG, +CUSTOM, +HELP).
 // ============================================================================
 
 module tb_aes256_gcm_decrypt_top;
@@ -44,8 +45,8 @@ module tb_aes256_gcm_decrypt_top;
     logic         busy;
     logic         done;
 
-    logic [127:0] got_pt [0:3];
-    logic [4:0]   got_pb [0:3];
+    logic [127:0] got_pt [0:31];
+    logic [4:0]   got_pb [0:31];
     logic [127:0] exp_pt [0:3];
     int           total_count;
     int           pass_count;
@@ -75,6 +76,107 @@ module tb_aes256_gcm_decrypt_top;
 
     initial clk = 1'b0;
     always #5 clk = ~clk;
+
+    function automatic int hex_char_val(input byte c);
+        if (c >= "0" && c <= "9") return c - "0";
+        if (c >= "a" && c <= "f") return c - "a" + 10;
+        if (c >= "A" && c <= "F") return c - "A" + 10;
+        return -1;
+    endfunction
+
+    task automatic parse_hex_stream(
+        input  string      hex_in,
+        output logic [7:0] out_arr [0:511],
+        output int         nbytes
+    );
+        int slen, val, nib_cnt;
+        logic [3:0] nibs [0:1023];
+        byte c;
+        string clean;
+        for (int k = 0; k < 512; k++) out_arr[k] = 8'h00;
+        clean = hex_in;
+        if (clean == "" || clean == "none" || clean == "empty") begin
+            nbytes = 0;
+            return;
+        end
+        if (clean.len() >= 2 && clean.getc(0) == "0" &&
+            (clean.getc(1) == "x" || clean.getc(1) == "X")) begin
+            clean = clean.substr(2, clean.len() - 1);
+        end
+        slen    = clean.len();
+        nib_cnt = 0;
+        for (int i = 0; i < slen; i++) begin
+            c = clean.getc(i);
+            if (c == "_") continue;
+            val = hex_char_val(c);
+            if (val < 0) begin
+                nbytes = -3;
+                return;
+            end
+            if (nib_cnt >= 1024) begin
+                nbytes = -2;
+                return;
+            end
+            nibs[nib_cnt] = val[3:0];
+            nib_cnt++;
+        end
+        if ((nib_cnt % 2) != 0) begin
+            nbytes = -1;
+            return;
+        end
+        nbytes = nib_cnt / 2;
+        for (int b = 0; b < nbytes; b++) begin
+            out_arr[b] = {nibs[b * 2], nibs[b * 2 + 1]};
+        end
+    endtask
+
+    task automatic parse_fixed_hex256(
+        input  string        hex_in,
+        input  int           max_nibbles,
+        output logic [255:0] out_val,
+        output int           status
+    );
+        int slen, val, nib_cnt;
+        byte c;
+        string clean;
+        out_val = 256'h0;
+        status  = 0;
+        clean   = hex_in;
+        if (clean.len() >= 2 && clean.getc(0) == "0" &&
+            (clean.getc(1) == "x" || clean.getc(1) == "X")) begin
+            clean = clean.substr(2, clean.len() - 1);
+        end
+        slen    = clean.len();
+        nib_cnt = 0;
+        for (int i = 0; i < slen; i++) begin
+            c = clean.getc(i);
+            if (c == "_") continue;
+            val = hex_char_val(c);
+            if (val < 0) begin
+                status = -3;
+                return;
+            end
+            nib_cnt++;
+            if (nib_cnt > max_nibbles) begin
+                status = -2;
+                return;
+            end
+            out_val = {out_val[251:0], val[3:0]};
+        end
+    endtask
+
+    function automatic logic [127:0] pack_block_bytes(
+        input logic [7:0] arr [0:511],
+        input int         offset,
+        input int         nbytes
+    );
+        logic [127:0] blk;
+        blk = 128'h0;
+        for (int b = 0; b < 16; b++) begin
+            if (b < nbytes) blk[127 - (8 * b) -: 8] = arr[offset + b];
+        end
+        return blk;
+    endfunction
 
     task automatic record_check(input logic cond);
         total_count++;
@@ -116,7 +218,7 @@ module tb_aes256_gcm_decrypt_top;
     task automatic send_aad(
         input logic [127:0] blk,
         input logic [4:0]   nbytes,
-        input logic [1:0]   slot,
+        input int           slot,
         input logic         verbose
     );
         logic unexpected_pt;
@@ -147,7 +249,7 @@ module tb_aes256_gcm_decrypt_top;
     task automatic send_ct(
         input logic [127:0] blk,
         input logic [4:0]   nbytes,
-        input logic [1:0]   slot,
+        input int           slot,
         input logic         verbose
     );
         int pt_pulses;
@@ -221,7 +323,101 @@ module tb_aes256_gcm_decrypt_top;
         end
     endtask
 
+    task automatic run_custom_decryption(
+        input logic [255:0] k_val,
+        input logic [95:0]  iv_val,
+        input logic [7:0]   aad_arr [0:511],
+        input int           aad_len,
+        input logic [7:0]   ct_arr [0:511],
+        input int           ct_len,
+        input logic [127:0] rx_tag
+    );
+        int aad_blks, ct_blks, offset, chunk;
+        logic [127:0] cur_blk;
+        aad_blks = (aad_len + 15) / 16;
+        ct_blks  = (ct_len + 15) / 16;
+
+        $display("=== AES-256-GCM Custom Decryption Mode ===");
+        $display("  AAD Bytes  = %0d (%0d block(s))", aad_len, aad_blks);
+        $display("  CT  Bytes  = %0d (%0d block(s))", ct_len, ct_blks);
+
+        start_session(k_val, iv_val, 1'b1);
+        for (int b = 0; b < aad_blks; b++) begin
+            offset  = b * 16;
+            chunk   = ((aad_len - offset) >= 16) ? 16 : (aad_len - offset);
+            cur_blk = pack_block_bytes(aad_arr, offset, chunk);
+            send_aad(cur_blk, chunk[4:0], b, 1'b1);
+        end
+        for (int b = 0; b < ct_blks; b++) begin
+            offset  = b * 16;
+            chunk   = ((ct_len - offset) >= 16) ? 16 : (ct_len - offset);
+            cur_blk = pack_block_bytes(ct_arr, offset, chunk);
+            send_ct(cur_blk, chunk[4:0], b, 1'b1);
+        end
+
+        @(negedge clk);
+        tag_in = rx_tag;
+        finish = 1'b1;
+        @(posedge clk);
+        #1;
+        record_check(in_ready === 1'b0);
+        @(negedge clk);
+        finish = 1'b0;
+        tag_in = 128'h0;
+        for (int cyc = 0; cyc < 200; cyc++) begin
+            @(posedge clk);
+            #1;
+            if (done === 1'b1) break;
+        end
+        record_check((done === 1'b1) && (busy === 1'b0));
+
+        $write("  PT_HEX       = ");
+        if (ct_len == 0) begin
+            $write("none");
+        end else begin
+            for (int b = 0; b < ct_blks; b++) begin
+                for (int i = 0; i < got_pb[b]; i++) begin
+                    $write("%02x", got_pt[b][127 - (8 * i) -: 8]);
+                end
+            end
+        end
+        $write("\n");
+        $display("  EXPECTED_TAG = %032h", rx_tag);
+        $display("  COMPUTED_TAG = %032h", computed_tag);
+        $display("  TAG_VALID    = %b", tag_valid);
+        $display("----------------------------------------");
+        if ((fail_count == 0) && (tag_valid === 1'b1)) begin
+            $display("RESULT: PASS (TAG AUTHENTICATED)");
+        end else if (tag_valid === 1'b0) begin
+            $display("RESULT: FAIL (TAG MISMATCH - DISCARD PLAINTEXT)");
+        end else begin
+            $display("RESULT: FAIL");
+        end
+        $display("----------------------------------------");
+    endtask
+
     initial begin
+        string        key_s, iv_s, aad_s, ct_s, tag_s;
+        logic         has_key, has_iv, has_aad, has_ct, has_tag, custom_mode;
+        logic [255:0] custom_tmp;
+        logic [255:0] custom_key;
+        logic [95:0]  custom_iv;
+        logic [127:0] custom_tag;
+        logic [7:0]   custom_aad [0:511];
+        logic [7:0]   custom_ct  [0:511];
+        int           aad_n, ct_n, st;
+
+        if ($test$plusargs("HELP")) begin
+            $display("Usage: vvp <sim.vvp> [+KEY=<hex>] [+IV=<hex>] [+AAD=<hex|none>] [+CT=<hex|none>] [+TAG=<hex>]");
+            $display("  KEY : up to 64 hex chars (256-bit, default 0)");
+            $display("  IV  : up to 24 hex chars (96-bit, default 0)");
+            $display("  AAD : even hex byte string up to 512 bytes (default none)");
+            $display("  CT  : even hex byte string up to 512 bytes (default none)");
+            $display("  TAG : up to 32 hex chars (128-bit, default 0)");
+            $display("  Omit all custom flags to run the 103-check built-in NIST self-test.");
+            $finish;
+        end
+
         rst         = 1'b1;
         start       = 1'b0;
         key_in      = 256'h0;
@@ -243,6 +439,66 @@ module tb_aes256_gcm_decrypt_top;
                      (pt_valid === 1'b0) && (tag_valid === 1'b0));
         @(negedge clk);
         rst = 1'b0;
+
+        has_key     = $value$plusargs("KEY=%s", key_s);
+        has_iv      = $value$plusargs("IV=%s",  iv_s);
+        has_aad     = $value$plusargs("AAD=%s", aad_s);
+        has_ct      = $value$plusargs("CT=%s",  ct_s);
+        has_tag     = $value$plusargs("TAG=%s", tag_s);
+        custom_mode = $test$plusargs("CUSTOM") || has_key || has_iv || has_aad || has_ct || has_tag;
+
+        if (custom_mode) begin
+            custom_key = 256'h0;
+            custom_iv  = 96'h0;
+            custom_tag = 128'h0;
+            for (int k = 0; k < 512; k++) begin
+                custom_aad[k] = 8'h00;
+                custom_ct[k]  = 8'h00;
+            end
+            aad_n = 0;
+            ct_n  = 0;
+
+            if (has_key) begin
+                parse_fixed_hex256(key_s, 64, custom_tmp, st);
+                if (st != 0) begin
+                    $display("ERROR: invalid +KEY (expect <= 64 hex chars): %s", key_s);
+                    $finish;
+                end
+                custom_key = custom_tmp;
+            end
+            if (has_iv) begin
+                parse_fixed_hex256(iv_s, 24, custom_tmp, st);
+                if (st != 0) begin
+                    $display("ERROR: invalid +IV (expect <= 24 hex chars): %s", iv_s);
+                    $finish;
+                end
+                custom_iv = custom_tmp[95:0];
+            end
+            if (has_aad) begin
+                parse_hex_stream(aad_s, custom_aad, aad_n);
+                if (aad_n < 0) begin
+                    $display("ERROR: invalid +AAD hex byte string (err=%0d): %s", aad_n, aad_s);
+                    $finish;
+                end
+            end
+            if (has_ct) begin
+                parse_hex_stream(ct_s, custom_ct, ct_n);
+                if (ct_n < 0) begin
+                    $display("ERROR: invalid +CT hex byte string (err=%0d): %s", ct_n, ct_s);
+                    $finish;
+                end
+            end
+            if (has_tag) begin
+                parse_fixed_hex256(tag_s, 32, custom_tmp, st);
+                if (st != 0) begin
+                    $display("ERROR: invalid +TAG (expect <= 32 hex chars): %s", tag_s);
+                    $finish;
+                end
+                custom_tag = custom_tmp[127:0];
+            end
+            run_custom_decryption(custom_key, custom_iv, custom_aad, aad_n, custom_ct, ct_n, custom_tag);
+            $finish;
+        end
 
         $display("=== AES-256-GCM Decryption Top-Level Examples in Action ===");
 
